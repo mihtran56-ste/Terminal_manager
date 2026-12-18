@@ -6,6 +6,7 @@ plugins {
 // На CI имя версии однозначно привязано к коммиту, чтобы APK было легко отличить.
 val commitVersion = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(7)
 val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+val persistentSigningEnabled = providers.environmentVariable("ANDROID_SIGNING_KEY_FILE").orNull != null
 
 android {
     namespace = "ru.servionica.terminalmanager"
@@ -16,6 +17,22 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.0 ($commitVersion)"
+    }
+    if (persistentSigningEnabled) {
+        signingConfigs {
+            create("persistent") {
+                storeFile = file(providers.environmentVariable("ANDROID_SIGNING_KEY_FILE").get())
+                storePassword = providers.environmentVariable("ANDROID_SIGNING_KEY_PASSWORD").get()
+                keyAlias = "terminal-manager"
+                keyPassword = providers.environmentVariable("ANDROID_SIGNING_KEY_PASSWORD").get()
+                storeType = "PKCS12"
+            }
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            if (persistentSigningEnabled) signingConfig = signingConfigs.getByName("persistent")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

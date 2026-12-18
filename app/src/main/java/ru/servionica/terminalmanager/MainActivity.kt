@@ -162,11 +162,11 @@ private fun App() {
                                 Text(terminal.values["name"].orEmpty().ifBlank { "POS-терминал" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                 InfoRow("Серийный номер", terminal.values["s_n"], valueStyle = MaterialTheme.typography.headlineSmallEmphasized, labelStyle = MaterialTheme.typography.labelMedium, valueColor = MaterialTheme.colorScheme.onSurface)
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                                InfoRow("Артикул", terminal.values["article"], valueStyle = MaterialTheme.typography.bodySmall)
-                                InfoRow("Код поиска", terminal.values["search_code_ke"], valueStyle = MaterialTheme.typography.bodySmall)
-                                InfoRow("ID терминала", terminal.values["c_ab_terminal_ucs_tid"].takeUnless { it.isNullOrBlank() } ?: terminal.lookupId, valueStyle = MaterialTheme.typography.bodySmall)
-                                InfoRow("Группа", terminal.values["multicard_gbl"], valueStyle = MaterialTheme.typography.bodySmall)
-                                InfoRow("Статус ТМЦ", terminal.values["state"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("🏷️ Артикул", terminal.values["article"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("🔍 Код поиска", terminal.values["search_code_ke"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("🆔 ID терминала", terminal.values["c_ab_terminal_ucs_tid"].takeUnless { it.isNullOrBlank() } ?: terminal.lookupId, valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("👥 Группа", terminal.values["multicard_gbl"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("📊 Статус ТМЦ", terminal.values["state"], valueStyle = MaterialTheme.typography.bodySmall)
 
                             if (terminal.isCatalogRecord) {
                                 HorizontalDivider(color = Color(0xFFE6ECE9))

@@ -20,7 +20,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+      - name: Restore persistent APK signing key
+        env:
+          ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/terminal-manager-signing.p12"
+          echo "ANDROID_SIGNING_KEY_FILE=$RUNNER_TEMP/terminal-manager-signing.p12" >> "$GITHUB_ENV"
       - name: Build debug APK
+        env:
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:

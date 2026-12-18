@@ -4,6 +4,8 @@ local.properties
 **/build/
 *.apk
 *.aab
+terminal-manager-signing.p12
+terminal-manager-signing-password.dpapi
 
 # Node package installed earlier for the DevTools MCP server
 node_modules/
