@@ -35,7 +35,9 @@ private fun App() {
     var sn by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Terminal>>(emptyList()) }
     var histories by remember { mutableStateOf<Map<String, List<Movement>>>(emptyMap()) }
+    var linkedRequests by remember { mutableStateOf<Map<String, List<RequestTicket>>>(emptyMap()) }
     var loadingHistory by remember { mutableStateOf<String?>(null) }
+    var loadingRequests by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -115,6 +117,30 @@ private fun App() {
                                 HorizontalDivider()
                                 Text("Операция ${index + 1}", style = MaterialTheme.typography.titleSmall)
                                 movement.fields.forEach { (label, value) -> InfoRow(label, value) }
+                            }
+                            OutlinedButton(enabled = loadingRequests == null, onClick = {
+                                scope.launch {
+                                    loadingRequests = terminal.sysId
+                                    message = ""
+                                    try {
+                                        val entries = client.requests(SD_URL, terminal)
+                                        linkedRequests = linkedRequests + (terminal.sysId to entries)
+                                        if (entries.isEmpty()) message = "Связанных заявок по этому SN не найдено"
+                                    } catch (e: Exception) {
+                                        message = e.message ?: "Не удалось загрузить заявки"
+                                        if (message.contains("Войдите снова")) loggedIn = false
+                                    } finally { loadingRequests = null }
+                                }
+                            }) { Text(if (loadingRequests == terminal.sysId) "Загружаю заявки…" else "Показать заявки по SN") }
+                            linkedRequests[terminal.sysId]?.forEachIndexed { index, ticket ->
+                                HorizontalDivider()
+                                val requestTitle = ticket.fields.entries.firstOrNull { it.key.contains("номер", ignoreCase = true) }?.value
+                                    ?: ticket.fields["number"]
+                                    ?: "Заявка ${index + 1}"
+                                Text(requestTitle, style = MaterialTheme.typography.titleSmall)
+                                ticket.fields.forEach { (label, value) ->
+                                    if (!label.contains("номер", ignoreCase = true) && label != "number") InfoRow(label, value)
+                                }
                             }
                         }
                     }

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 
 data class Terminal(val sysId: String, val values: Map<String, String>)
 data class Movement(val fields: Map<String, String>)
+data class RequestTicket(val sysId: String, val fields: Map<String, String>)
 
 class SdClient(context: Context) {
     private val http = OkHttpClient.Builder()
@@ -128,6 +129,72 @@ class SdClient(context: Context) {
                 if (fields.isEmpty()) null else Movement(fields)
             }
         }
+    }
+
+    suspend fun requests(baseUrl: String, terminal: Terminal): List<RequestTicket> = withContext(Dispatchers.IO) {
+        val key = authKey ?: error("Сессия истекла. Войдите снова.")
+        // The SD list UI confirms multicard_pos and closing-date descending.
+        // Do not carry over its example's group, state, or location filters.
+        val condition = "(multicard_posLIKE${terminal.values["s_n"].orEmpty()})^ORDERBYDESCmulticard_closing_date"
+        val encoded = URLEncoder.encode(condition, "UTF-8")
+        val all = mutableListOf<RequestTicket>()
+        val seen = mutableSetOf<String>()
+        var page = 1
+        var total = Int.MAX_VALUE
+        val pageSize = 50
+        while (all.size < total && page <= 40) {
+            val url = "${baseUrl.trimEnd('/')}/v1/list-filter/itsm_request?view=Default&condition=$encoded&per_page=$pageSize&page=$page"
+            val req = Request.Builder().url(url).header("Accept", "application/json")
+                .header("X-Auth-Key", key).header("Authorization", "Bearer $key").get().build()
+            http.newCall(req).execute().use { r ->
+                val text = r.body?.string().orEmpty()
+                if (r.code == 401 || r.code == 403) { authKey = null; error("Сессия истекла. Войдите снова.") }
+                if (!r.isSuccessful) error("Заявки не удалось загрузить (HTTP ${r.code})")
+                val root = JSONObject(text)
+                if (root.optString("status") != "OK") error("SD вернула ошибку при поиске заявок")
+                val data = root.optJSONObject("data") ?: JSONObject()
+                val pagination = data.optJSONObject("pagination")
+                if (pagination != null) {
+                    total = pagination.optInt("total", 0)
+                    if (pagination.optInt("per_page", pageSize) <= 0) total = 0
+                } else if (page == 1) total = data.optJSONArray("items")?.length() ?: 0
+                val columns = data.optJSONObject("dictionary")?.optJSONArray("columns")
+                val labels = mutableMapOf<String, String>()
+                if (columns != null) for (i in 0 until columns.length()) {
+                    val col = columns.optJSONObject(i) ?: continue
+                    val name = col.optString("db_column_name")
+                    if (name.isNotBlank()) labels[name] = col.optString("label").ifBlank { name }
+                }
+                val rows = data.optJSONArray("items") ?: return@use
+                if (rows.length() == 0) { total = all.size; return@use }
+                val visibleFields = setOf(
+                    "number", "assigned_user", "short_description", "multicard_request_type",
+                    "multicard_name_client", "multicard_pos", "multicard_terminal_address",
+                    "multicard_deadline", "resolved_at", "multicard_closing_date", "sys_created_at",
+                    "planning_state", "ab_spot_address", "hold_code", "state", "multicard_state",
+                    "multicard_comment_ing", "multicard_id_terminal"
+                )
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val sysId = row.optString("sys_id")
+                    if (sysId.isNotBlank() && !seen.add(sysId)) continue
+                    val fields = linkedMapOf<String, String>()
+                    val keys = row.keys()
+                    while (keys.hasNext()) {
+                        val name = keys.next()
+                        if (name !in visibleFields) continue
+                        val value = unwrap(row.opt(name))
+                        if (value.isNotBlank()) fields[name] = value
+                    }
+                    if (fields.isNotEmpty()) {
+                        val display = fields.mapKeys { (name, _) -> labels[name] ?: name }
+                        all += RequestTicket(sysId, display)
+                    }
+                }
+            }
+            page++
+        }
+        all
     }
 
     private fun unwrap(value: Any?): String = when (value) {
