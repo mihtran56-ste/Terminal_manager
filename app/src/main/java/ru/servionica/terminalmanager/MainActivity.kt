@@ -144,33 +144,35 @@ private fun App() {
                             EmphasizedValue("🔢 Серийный номер", terminal.values["s_n"])
                             InfoRow("🏷️ Артикул", terminal.values["article"])
                             InfoRow("🔍 Код поиска", terminal.values["search_code_ke"])
-                            InfoRow("🆔 ID терминала", terminal.values["c_ab_terminal_ucs_tid"])
+                            InfoRow("🆔 ID терминала", terminal.values["c_ab_terminal_ucs_tid"].takeUnless { it.isNullOrBlank() } ?: terminal.lookupId)
                             InfoRow("👥 Группа", terminal.values["multicard_gbl"])
 
-                            HorizontalDivider(color = Color(0xFFE6ECE9))
-                            ActionButton(
-                                text = if (loadingHistory == terminal.sysId) "Загружаем операции…" else "🔧 Показать операции",
-                                enabled = loadingHistory == null
-                            ) {
-                                scope.launch {
-                                    loadingHistory = terminal.sysId; message = ""
-                                    try {
-                                        val entries = client.movements(SD_URL, terminal)
-                                        histories = histories + (terminal.sysId to entries)
-                                        if (entries.isEmpty()) message = "Операций по этому терминалу не найдено"
-                                    } catch (e: Exception) {
-                                        message = e.message ?: "Не удалось загрузить операции"
-                                        if (message.contains("Войдите снова")) loggedIn = false
-                                    } finally { loadingHistory = null }
+                            if (terminal.isCatalogRecord) {
+                                HorizontalDivider(color = Color(0xFFE6ECE9))
+                                ActionButton(
+                                    text = if (loadingHistory == terminal.sysId) "Загружаем операции…" else "🔧 Показать операции",
+                                    enabled = loadingHistory == null
+                                ) {
+                                    scope.launch {
+                                        loadingHistory = terminal.sysId; message = ""
+                                        try {
+                                            val entries = client.movements(SD_URL, terminal)
+                                            histories = histories + (terminal.sysId to entries)
+                                            if (entries.isEmpty()) message = "Операций по этому терминалу не найдено"
+                                        } catch (e: Exception) {
+                                            message = e.message ?: "Не удалось загрузить операции"
+                                            if (message.contains("Войдите снова")) loggedIn = false
+                                        } finally { loadingHistory = null }
+                                    }
                                 }
-                            }
-                            histories[terminal.sysId]?.forEachIndexed { index, movement ->
-                                MovementCard(index + 1, movement)
+                                histories[terminal.sysId]?.forEachIndexed { index, movement ->
+                                    MovementCard(index + 1, movement)
+                                }
                             }
 
                             HorizontalDivider(color = Color(0xFFE6ECE9))
                             ActionButton(
-                                text = if (loadingRequests == terminal.sysId) "Загружаем заявки…" else "📋 Показать заявки по SN",
+                                text = if (loadingRequests == terminal.sysId) "Загружаем заявки…" else "📋 Показать связанные заявки",
                                 enabled = loadingRequests == null
                             ) {
                                 scope.launch {
@@ -178,7 +180,7 @@ private fun App() {
                                     try {
                                         val entries = client.requests(SD_URL, terminal)
                                         linkedRequests = linkedRequests + (terminal.sysId to entries)
-                                        if (entries.isEmpty()) message = "Связанных заявок по этому SN не найдено"
+                                        if (entries.isEmpty()) message = "Связанных заявок не найдено"
                                     } catch (e: Exception) {
                                         message = e.message ?: "Не удалось загрузить заявки"
                                         if (message.contains("Войдите снова")) loggedIn = false

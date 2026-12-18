@@ -13,7 +13,12 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-data class Terminal(val sysId: String, val values: Map<String, String>)
+data class Terminal(
+    val sysId: String,
+    val values: Map<String, String>,
+    val lookupId: String? = null,
+    val isCatalogRecord: Boolean = true
+)
 data class Movement(val fields: Map<String, String>)
 data class RequestTicket(val sysId: String, val fields: Map<String, String>)
 
@@ -63,33 +68,64 @@ class SdClient(context: Context) {
 
     suspend fun search(baseUrl: String, query: String): List<Terminal> = withContext(Dispatchers.IO) {
         val key = authKey ?: error("Сессия истекла. Войдите снова.")
-        // Ищем как по серийному номеру, так и по ID терминала.
-        val condition = "(s_nLIKE$query^ORc_ab_terminal_ucs_tidLIKE$query)"
-        val url = "${baseUrl.trimEnd('/')}/v1/list-filter/itsm_tchnsrv_zip?view=Default&condition=${URLEncoder.encode(condition, "UTF-8")}"
-        val req = Request.Builder().url(url).header("Accept", "application/json")
-            .header("X-Auth-Key", key).header("Authorization", "Bearer $key").get().build()
-        http.newCall(req).execute().use { r ->
-            val text = r.body?.string().orEmpty()
-            if (r.code == 401 || r.code == 403) { authKey = null; error("Сессия истекла. Войдите снова.") }
-            if (!r.isSuccessful) error("Поиск не выполнен (HTTP ${r.code})")
-            val root = JSONObject(text)
-            if (root.optString("status") != "OK") error("SD вернула ошибку поиска")
-            val rows = root.optJSONObject("data")?.optJSONArray("items") ?: return@withContext emptyList()
-            (0 until rows.length()).mapNotNull { i ->
-                val row = rows.optJSONObject(i) ?: return@mapNotNull null
-                val values = linkedMapOf<String, String>()
-                val fields = listOf("name", "article", "s_n", "search_code_ke", "c_ab_terminal_ucs_tid", "safekeeping", "without_kit", "not_workable", "multicard_gbl", "multicard_artikul")
-                for (field in fields) {
-                    val raw = row.optJSONObject(field)?.opt("value")
-                    values[field] = when (raw) {
-                        is JSONObject -> raw.optString("display_value", raw.optString("database_value"))
-                        null, JSONObject.NULL -> ""
-                        else -> raw.toString()
-                    }
+        suspend fun findAssets(condition: String): List<Terminal> {
+            val url = "${baseUrl.trimEnd('/')}/v1/list-filter/itsm_tchnsrv_zip?view=Default&condition=${URLEncoder.encode(condition, "UTF-8")}"
+            val req = Request.Builder().url(url).header("Accept", "application/json")
+                .header("X-Auth-Key", key).header("Authorization", "Bearer $key").get().build()
+            http.newCall(req).execute().use { r ->
+                val text = r.body?.string().orEmpty()
+                if (r.code == 401 || r.code == 403) { authKey = null; error("Сессия истекла. Войдите снова.") }
+                if (!r.isSuccessful) error("Поиск не выполнен (HTTP ${r.code})")
+                val root = JSONObject(text)
+                if (root.optString("status") != "OK") error("SD вернула ошибку поиска")
+                val rows = root.optJSONObject("data")?.optJSONArray("items") ?: return@use emptyList()
+                (0 until rows.length()).mapNotNull { i ->
+                    val row = rows.optJSONObject(i) ?: return@mapNotNull null
+                    val values = linkedMapOf<String, String>()
+                    val fields = listOf("name", "article", "s_n", "search_code_ke", "c_ab_terminal_ucs_tid", "safekeeping", "without_kit", "not_workable", "multicard_gbl", "multicard_artikul")
+                    for (field in fields) values[field] = unwrap(row.opt(field))
+                    Terminal(row.optString("sys_id"), values)
                 }
-                Terminal(row.optString("sys_id"), values)
             }
         }
+
+        // Сначала ищем карточку оборудования по S/N или по ID в самом справочнике.
+        val directAssets = findAssets("(s_nLIKE$query^ORc_ab_terminal_ucs_tidLIKE$query)")
+        if (directAssets.isNotEmpty()) {
+            return@withContext directAssets.map { terminal ->
+                val id = terminal.values["c_ab_terminal_ucs_tid"].orEmpty()
+                terminal.copy(lookupId = id.takeIf { it.isNotBlank() && it.contains(query, ignoreCase = true) })
+            }
+        }
+
+        // В SD ID часто заполнен только в заявках, а в карточке оборудования пуст.
+        // Находим заявки по ID и по их POS-номерам возвращаем карточки из справочника.
+        val encodedIdCondition = URLEncoder.encode("(multicard_id_terminalLIKE$query)", "UTF-8")
+        val requestsUrl = "${baseUrl.trimEnd('/')}/v1/list-filter/itsm_request?view=Default&condition=$encodedIdCondition&per_page=50"
+        val requestRows = http.newCall(Request.Builder().url(requestsUrl).header("Accept", "application/json")
+            .header("X-Auth-Key", key).header("Authorization", "Bearer $key").get().build()).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (r.code == 401 || r.code == 403) { authKey = null; error("Сессия истекла. Войдите снова.") }
+            if (!r.isSuccessful) error("Поиск по ID не выполнен (HTTP ${r.code})")
+            val root = JSONObject(text)
+            if (root.optString("status") != "OK") error("SD вернула ошибку поиска по ID")
+            root.optJSONObject("data")?.optJSONArray("items")
+        }
+        if (requestRows == null || requestRows.length() == 0) return@withContext emptyList()
+
+        val serialNumbers = (0 until requestRows.length()).mapNotNull { i ->
+            val row = requestRows.optJSONObject(i) ?: return@mapNotNull null
+            unwrap(row.opt("multicard_pos")).takeIf { it.isNotBlank() }
+        }.distinct()
+        val assetsById = linkedMapOf<String, Terminal>()
+        for (serial in serialNumbers) {
+            for (asset in findAssets("(s_nLIKE$serial)")) assetsById.putIfAbsent(asset.sysId, asset)
+        }
+        if (assetsById.isEmpty()) {
+            // Заявки по ID существуют, но отдельной записи оборудования в каталоге нет.
+            return@withContext listOf(Terminal("id:$query", mapOf("c_ab_terminal_ucs_tid" to query), lookupId = query, isCatalogRecord = false))
+        }
+        assetsById.values.map { it.copy(lookupId = query) }
     }
 
     suspend fun movements(baseUrl: String, terminal: Terminal): List<Movement> = withContext(Dispatchers.IO) {
@@ -136,7 +172,12 @@ class SdClient(context: Context) {
         val key = authKey ?: error("Сессия истекла. Войдите снова.")
         // The SD list UI confirms multicard_pos and closing-date descending.
         // Do not carry over its example's group, state, or location filters.
-        val condition = "(multicard_posLIKE${terminal.values["s_n"].orEmpty()})^ORDERBYDESCmulticard_closing_date"
+        val filters = buildList {
+            terminal.values["s_n"].orEmpty().takeIf { it.isNotBlank() }?.let { add("multicard_posLIKE$it") }
+            terminal.lookupId?.takeIf { it.isNotBlank() }?.let { add("multicard_id_terminalLIKE$it") }
+        }
+        if (filters.isEmpty()) error("Для этой карточки нет номера S/N или ID для поиска заявок")
+        val condition = "(${filters.joinToString("^OR")})^ORDERBYDESCmulticard_closing_date"
         val encoded = URLEncoder.encode(condition, "UTF-8")
         val all = mutableListOf<RequestTicket>()
         val seen = mutableSetOf<String>()
