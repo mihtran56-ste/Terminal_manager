@@ -55,7 +55,12 @@ private fun App() {
     var loadingRequests by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var showAbout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val appVersion = remember {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
 
     LaunchedEffect(Unit) {
         val saved = remembered
@@ -79,7 +84,10 @@ private fun App() {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Учёт POS-оборудования", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Учёт POS-оборудования", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { showAbout = true }) { Text("О приложении") }
+            }
             Text("Данные ServiceDesk • только просмотр", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF60716B))
             if (!loggedIn) {
                 ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
@@ -109,13 +117,13 @@ private fun App() {
                     Text("Вход выполнен", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     Text(username, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF60716B))
                 }
-                OutlinedTextField(sn, { sn = it }, label = { Text("🔢 Серийный номер") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(sn, { sn = it }, label = { Text("🔍 Серийный номер или ID терминала") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Button(enabled = !busy && sn.isNotBlank(), onClick = {
                     scope.launch {
                         busy = true; message = ""; results = emptyList()
                         try {
                             results = client.search(SD_URL, sn.trim())
-                            if (results.isEmpty()) message = "По этому серийному номеру ничего не найдено"
+                            if (results.isEmpty()) message = "По этому серийному номеру или ID ничего не найдено"
                         } catch (e: Exception) {
                             message = e.message ?: "Не удалось выполнить поиск"
                             if (message.contains("Войдите снова")) loggedIn = false
@@ -187,6 +195,20 @@ private fun App() {
             }
             Text("Пароль хранится на устройстве только при включённой настройке «Запомнить».", style = MaterialTheme.typography.bodySmall, color = Color(0xFF718079))
         }
+    }
+    if (showAbout) {
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            title = { Text("О приложении") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Учёт POS-оборудования")
+                    Text("Версия: $appVersion")
+                    Text("Поиск оборудования в ServiceDesk по серийному номеру или ID терминала.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Закрыть") } }
+        )
     }
 }
 

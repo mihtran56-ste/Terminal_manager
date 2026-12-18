@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// На CI имя версии однозначно привязано к коммиту, чтобы APK было легко отличить.
+val commitVersion = providers.environmentVariable("GITHUB_SHA").orElse("local").get().take(7)
+val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+
 android {
     namespace = "ru.servionica.terminalmanager"
     compileSdk = 35
@@ -11,8 +15,8 @@ android {
         applicationId = "ru.servionica.terminalmanager"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = buildNumber
+        versionName = "0.1.0 ($commitVersion)"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

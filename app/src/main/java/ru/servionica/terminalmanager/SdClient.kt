@@ -61,9 +61,10 @@ class SdClient(context: Context) {
         }
     }
 
-    suspend fun search(baseUrl: String, sn: String): List<Terminal> = withContext(Dispatchers.IO) {
+    suspend fun search(baseUrl: String, query: String): List<Terminal> = withContext(Dispatchers.IO) {
         val key = authKey ?: error("Сессия истекла. Войдите снова.")
-        val condition = "(s_nLIKE$sn)"
+        // Ищем как по серийному номеру, так и по ID терминала.
+        val condition = "(s_nLIKE$query^ORc_ab_terminal_ucs_tidLIKE$query)"
         val url = "${baseUrl.trimEnd('/')}/v1/list-filter/itsm_tchnsrv_zip?view=Default&condition=${URLEncoder.encode(condition, "UTF-8")}"
         val req = Request.Builder().url(url).header("Accept", "application/json")
             .header("X-Auth-Key", key).header("Authorization", "Bearer $key").get().build()
