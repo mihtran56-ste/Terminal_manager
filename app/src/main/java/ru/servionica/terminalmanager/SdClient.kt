@@ -158,13 +158,6 @@ class SdClient(context: Context) {
                     total = pagination.optInt("total", 0)
                     if (pagination.optInt("per_page", pageSize) <= 0) total = 0
                 } else if (page == 1) total = data.optJSONArray("items")?.length() ?: 0
-                val columns = data.optJSONObject("dictionary")?.optJSONArray("columns")
-                val labels = mutableMapOf<String, String>()
-                if (columns != null) for (i in 0 until columns.length()) {
-                    val col = columns.optJSONObject(i) ?: continue
-                    val name = col.optString("db_column_name")
-                    if (name.isNotBlank()) labels[name] = col.optString("label").ifBlank { name }
-                }
                 val rows = data.optJSONArray("items") ?: return@use
                 if (rows.length() == 0) { total = all.size; return@use }
                 val visibleFields = setOf(
@@ -187,8 +180,7 @@ class SdClient(context: Context) {
                         if (value.isNotBlank()) fields[name] = value
                     }
                     if (fields.isNotEmpty()) {
-                        val display = fields.mapKeys { (name, _) -> labels[name] ?: name }
-                        all += RequestTicket(sysId, display)
+                        all += RequestTicket(sysId, fields)
                     }
                 }
             }
