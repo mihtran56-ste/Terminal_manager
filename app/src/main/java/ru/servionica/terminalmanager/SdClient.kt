@@ -82,7 +82,7 @@ class SdClient(context: Context) {
                 (0 until rows.length()).mapNotNull { i ->
                     val row = rows.optJSONObject(i) ?: return@mapNotNull null
                     val values = linkedMapOf<String, String>()
-                    val fields = listOf("name", "article", "s_n", "search_code_ke", "c_ab_terminal_ucs_tid", "safekeeping", "without_kit", "not_workable", "multicard_gbl", "multicard_artikul")
+                    val fields = listOf("name", "article", "s_n", "search_code_ke", "c_ab_terminal_ucs_tid", "safekeeping", "without_kit", "not_workable", "multicard_gbl", "multicard_artikul", "state")
                     for (field in fields) values[field] = unwrap(row.opt(field))
                     Terminal(row.optString("sys_id"), values)
                 }

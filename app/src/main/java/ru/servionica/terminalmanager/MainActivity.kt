@@ -146,6 +146,7 @@ private fun App() {
                             InfoRow("🔍 Код поиска", terminal.values["search_code_ke"])
                             InfoRow("🆔 ID терминала", terminal.values["c_ab_terminal_ucs_tid"].takeUnless { it.isNullOrBlank() } ?: terminal.lookupId)
                             InfoRow("👥 Группа", terminal.values["multicard_gbl"])
+                            InfoRow("📊 Статус ТМЦ", terminal.values["state"])
 
                             if (terminal.isCatalogRecord) {
                                 HorizontalDivider(color = Color(0xFFE6ECE9))
