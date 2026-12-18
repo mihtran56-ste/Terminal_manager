@@ -91,7 +91,7 @@ private fun App() {
                 results.forEach { terminal ->
                     ElevatedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(terminal.values["name"].ifBlank { "Оборудование" }, style = MaterialTheme.typography.titleMedium)
+                            Text(terminal.values["name"].orEmpty().ifBlank { "Оборудование" }, style = MaterialTheme.typography.titleMedium)
                             InfoRow("S/N", terminal.values["s_n"])
                             InfoRow("Артикул", terminal.values["article"])
                             InfoRow("Код поиска", terminal.values["search_code_ke"])
