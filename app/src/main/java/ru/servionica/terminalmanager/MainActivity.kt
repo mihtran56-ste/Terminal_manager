@@ -8,8 +8,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,7 +37,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF176B5B), secondary = Color(0xFF526C64))) {
+            MaterialTheme(
+                colorScheme = lightColorScheme(primary = Color(0xFF176B5B), secondary = Color(0xFF526C64)),
+                motionScheme = MotionScheme.expressive()
+            ) {
                 App()
             }
         }
@@ -79,7 +88,7 @@ private fun App() {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFFF4F7F6)) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -118,7 +127,14 @@ private fun App() {
                     Text(username, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF60716B))
                 }
                 OutlinedTextField(sn, { sn = it }, label = { Text("🔍 Серийный номер или ID терминала") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(enabled = !busy && sn.isNotBlank(), onClick = {
+                val searchInteraction = remember { MutableInteractionSource() }
+                val searchPressed by searchInteraction.collectIsPressedAsState()
+                val searchScale by animateFloatAsState(
+                    targetValue = if (searchPressed) 0.97f else 1f,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "searchButtonPress"
+                )
+                Button(enabled = !busy && sn.isNotBlank(), interactionSource = searchInteraction, onClick = {
                     scope.launch {
                         busy = true; message = ""; results = emptyList()
                         try {
@@ -129,7 +145,7 @@ private fun App() {
                             if (message.contains("Войдите снова")) loggedIn = false
                         } finally { busy = false }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Ищем…" else "🔍 Найти терминал") }
+                }, modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = searchScale; scaleY = searchScale }) { Text(if (busy) "Ищем…" else "🔍 Найти терминал") }
                 OutlinedButton(onClick = {
                     client.logout(); username = ""; password = ""; saveCredentials = false
                     loggedIn = false; results = emptyList(); histories = emptyMap(); linkedRequests = emptyMap()
@@ -137,16 +153,20 @@ private fun App() {
                 }, modifier = Modifier.fillMaxWidth()) { Text("Выйти") }
 
                 results.forEach { terminal ->
-                    ElevatedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.elevatedCardColors(containerColor = Color.White)) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                            Text("💳 POS-терминал", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                            Text(terminal.values["name"].orEmpty().ifBlank { "POS-терминал" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            EmphasizedValue("🔢 Серийный номер", terminal.values["s_n"])
-                            InfoRow("🏷️ Артикул", terminal.values["article"])
-                            InfoRow("🔍 Код поиска", terminal.values["search_code_ke"])
-                            InfoRow("🆔 ID терминала", terminal.values["c_ab_terminal_ucs_tid"].takeUnless { it.isNullOrBlank() } ?: terminal.lookupId)
-                            InfoRow("👥 Группа", terminal.values["multicard_gbl"])
-                            InfoRow("📊 Статус ТМЦ", terminal.values["state"])
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = scaleIn(initialScale = 0.96f, animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+                    ) {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text(terminal.values["name"].orEmpty().ifBlank { "POS-терминал" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                InfoRow("Серийный номер", terminal.values["s_n"], valueStyle = MaterialTheme.typography.headlineSmallEmphasized, labelStyle = MaterialTheme.typography.labelMedium, valueColor = MaterialTheme.colorScheme.onSurface)
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                InfoRow("Артикул", terminal.values["article"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("Код поиска", terminal.values["search_code_ke"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("ID терминала", terminal.values["c_ab_terminal_ucs_tid"].takeUnless { it.isNullOrBlank() } ?: terminal.lookupId, valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("Группа", terminal.values["multicard_gbl"], valueStyle = MaterialTheme.typography.bodySmall)
+                                InfoRow("Статус ТМЦ", terminal.values["state"], valueStyle = MaterialTheme.typography.bodySmall)
 
                             if (terminal.isCatalogRecord) {
                                 HorizontalDivider(color = Color(0xFFE6ECE9))
@@ -230,11 +250,17 @@ private fun EmphasizedValue(label: String, value: String?) {
 }
 
 @Composable
-private fun InfoRow(label: String, value: String?) {
+private fun InfoRow(
+    label: String,
+    value: String?,
+    valueStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium,
+    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
     if (value.isNullOrBlank() || value.equals("null", ignoreCase = true)) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color(0xFF687A73))
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF202B27), lineHeight = 22.sp)
+        Text(label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = valueStyle, color = valueColor, lineHeight = 22.sp)
     }
 }
 
