@@ -213,6 +213,7 @@ private fun App() {
                     }
                 }
             }
+            }
             if (message.isNotBlank()) {
                 Text(message, color = if (message.contains("выполнен")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
