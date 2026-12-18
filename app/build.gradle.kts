@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -10,7 +9,7 @@ val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toI
 
 android {
     namespace = "ru.servionica.terminalmanager"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "ru.servionica.terminalmanager"
         minSdk = 26
