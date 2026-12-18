@@ -1,0 +1,17 @@
+# Android build output and local SDK state
+.gradle/
+local.properties
+**/build/
+*.apk
+*.aab
+
+# Node package installed earlier for the DevTools MCP server
+node_modules/
+package.json
+package-lock.json
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
