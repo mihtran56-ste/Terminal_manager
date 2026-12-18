@@ -72,7 +72,7 @@ class SdClient(context: Context) {
             val url = "${baseUrl.trimEnd('/')}/v1/list-filter/itsm_tchnsrv_zip?view=Default&condition=${URLEncoder.encode(condition, "UTF-8")}"
             val req = Request.Builder().url(url).header("Accept", "application/json")
                 .header("X-Auth-Key", key).header("Authorization", "Bearer $key").get().build()
-            http.newCall(req).execute().use { r ->
+            return http.newCall(req).execute().use { r ->
                 val text = r.body?.string().orEmpty()
                 if (r.code == 401 || r.code == 403) { authKey = null; error("Сессия истекла. Войдите снова.") }
                 if (!r.isSuccessful) error("Поиск не выполнен (HTTP ${r.code})")
